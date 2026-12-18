@@ -49,7 +49,7 @@ async def authorize_bridge(request: Request):
     if claims["kind"] == "connect_qbo":
         return start_qbo_sign_in(request, claims["alias"], claims["name"], claims["mode"])
     if claims["kind"] == "add_helm_key":
-        return finish_add_helm_key(request, claims["alias"], claims["name"])
+        return await finish_add_helm_key(request, claims["alias"], claims["name"])
     if claims["kind"] == "remove_account":
         return finish_remove_account(request, claims["provider"], claims["alias"])
     raise BridgeError(f"unknown request kind {claims['kind']!r}")

@@ -28,8 +28,9 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse
 
 from src.bridge import redirect_to_sign_in
-from src.clients import get_token_store
+from src.clients import get_client, get_token_store
 from src.connect_routes import _base, _page
+from src.errors import ProviderError
 from src.token_store import ACCESS_READ_ONLY, ACCESS_READ_WRITE, ACCESS_MODES
 
 logger = logging.getLogger("mcp_server.account_routes")
@@ -170,8 +171,8 @@ async def add_helm_key(request: Request):
     return resp
 
 
-def finish_add_helm_key(request: Request, alias: str, name: str) -> HTMLResponse:
-    """The owner approved on the Nexus web app: store the key from the cookie."""
+async def finish_add_helm_key(request: Request, alias: str, name: str) -> HTMLResponse:
+    """The owner approved on the Nexus web app: check the key with Helm, then store it."""
     s = request.app.state.settings
     try:
         ctx = jwt.decode(
@@ -187,12 +188,34 @@ def finish_add_helm_key(request: Request, alias: str, name: str) -> HTMLResponse
             "Please start again.</p>", 400,
         )
 
+    # Ask Helm about the key before storing it, so a rejected key is reported here
+    # instead of showing up later as a red account.
+    try:
+        await get_client("helm").with_key(ctx["key"]).ping()
+    except ProviderError as e:
+        retry = (
+            f"{_base(request)}/accounts/helm-key?alias={urllib.parse.quote(alias)}"
+            f"&name={urllib.parse.quote(name)}"
+        )
+        page = _page(
+            '<h1>Helm rejected this key</h1>'
+            f'<p class="error">{html.escape(str(e))}</p>'
+            f'<p class="sub">The server calls the Helm deploy at '
+            f'<code>{html.escape(s.HELM_BASE_URL)}</code>. A key made in another Helm deploy '
+            f'(for example the dev site) is not recognised there, and a key that was not copied '
+            f'in full is rejected the same way.</p>'
+            f'<p style="margin-top:1rem"><a href="{retry}">Try this key again</a></p>',
+            400,
+        )
+        page.delete_cookie(_HELM_COOKIE, path="/")
+        return page
+
     get_token_store().save_api_key("helm", alias, ctx["key"], name=name)
     logger.info("Stored Helm key helm:%s", alias)
 
     page = _page(
         f'<h1>✅ Key added</h1><p class="ok"><strong>{html.escape(name)}</strong> is now '
-        f'<code>helm:{html.escape(alias)}</code>. Calls its scopes allow use it automatically.</p>'
+        f'<code>helm:{html.escape(alias)}</code>. Calls its scopes allow now use it automatically.</p>'
         f'<p class="sub">Helm keys:</p>{_helm_key_list()}'
         f'<p style="margin-top:1rem"><a href="{_base(request)}/accounts/helm-key">Add another key</a>'
         f' &nbsp;·&nbsp; <a href="{s.NEXUS_APP_URL.rstrip("/")}/accounts">Back to Nexus Accounts</a></p>'
