@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from src.clients import get_client, get_oauth_config, get_oauth_helper, get_token_store
+from src.clients import get_client, get_helm_client, get_oauth_config, get_oauth_helper, get_token_store
 from src.config import Settings
 from src.token_store import DEFAULT_ACCESS_MODE, account_name
 
@@ -46,7 +46,7 @@ def list_account_aliases(provider: str) -> list[str]:
     OAuth providers: every row in the token store, always including the default
     alias so an unseeded 'main' still reports as 'Not seeded'. Static-key
     providers have a single login."""
-    if provider not in OAUTH_PROVIDERS:
+    if provider not in OAUTH_PROVIDERS and provider != "helm":
         return [DEFAULT_ALIAS]
     try:
         found = sorted(get_token_store().list_aliases(provider))
@@ -58,7 +58,10 @@ def list_account_aliases(provider: str) -> list[str]:
 
 
 def _get_record(provider: str, alias: str) -> dict | None:
-    if provider not in OAUTH_PROVIDERS:
+    if provider not in OAUTH_PROVIDERS and provider != "helm":
+        return None
+    if provider == "helm" and alias == DEFAULT_ALIAS:
+        # The server's own key is not a stored row.
         return None
     try:
         return get_token_store().get_token_record(provider, alias)
@@ -76,7 +79,7 @@ async def _check_reachable(provider: str, alias: str) -> tuple[bool, str | None]
         elif provider == "hubspot":
             await get_client("hubspot").list_objects("contacts", limit=1)
         elif provider == "helm":
-            await get_client("helm").ping()
+            await get_helm_client(alias).ping()
         elif provider == "microsoft":
             await get_client("microsoft").list_calendars(alias, limit=1)
         elif provider == "google":
@@ -109,7 +112,7 @@ async def _get_scopes(provider: str, alias: str) -> list[str]:
 
     if provider == "helm":
         # The key's scopes, from GET /api/v1/ping
-        return (await get_client("helm").ping())["scopes"]
+        return (await get_helm_client(alias).ping())["scopes"]
 
     if provider == "microsoft":
         # Decode the access token JWT's scp claim
@@ -155,9 +158,16 @@ async def _get_scopes(provider: str, alias: str) -> list[str]:
 
 async def _check_account(provider: str, alias: str, settings: Settings) -> dict:
     """Gather all status data for one account (alias) of a provider."""
-    configured = _is_configured(provider, settings)
     record = _get_record(provider, alias)
-    seeded = True if provider not in OAUTH_PROVIDERS else bool(record and record.get("refresh_token"))
+    if provider == "helm":
+        # Each Helm key is its own account row; 'main' is the server's own key.
+        configured = bool(settings.HELM_BASE_URL)
+        seeded = bool((record or {}).get("api_key")) or (
+            alias == DEFAULT_ALIAS and bool(settings.HELM_API_KEY)
+        )
+    else:
+        configured = _is_configured(provider, settings)
+        seeded = True if provider not in OAUTH_PROVIDERS else bool(record and record.get("refresh_token"))
     expires_at = record.get("expires_at") if record else None
     name = account_name(provider, alias, (record or {}).get("name"))
     access_mode = (record or {}).get("access_mode") or DEFAULT_ACCESS_MODE
@@ -169,8 +179,11 @@ async def _check_account(provider: str, alias: str, settings: Settings) -> dict:
     if not configured:
         error = "Not configured — required env vars are missing."
     elif not seeded:
-        error = "Not seeded — no refresh token in token store. Run scripts/seed_oauth.py"
-        error += " or open /connect/microsoft." if provider == "microsoft" else "."
+        if provider == "helm":
+            error = "No key stored — add one in Nexus Accounts > Helm."
+        else:
+            error = "Not seeded — no refresh token in token store. Run scripts/seed_oauth.py"
+            error += " or open /connect/microsoft." if provider == "microsoft" else "."
     else:
         reachable, error = await _check_reachable(provider, alias)
         if reachable:

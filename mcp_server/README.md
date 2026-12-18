@@ -8,7 +8,7 @@ full read/write access to nine business services in a single session:
 | Connecteam | `connecteam:main` | API key (`X-API-KEY` header) |
 | QuickBooks Online | `qbo:main` | OAuth 2.0 (refresh tokens rotate on every use) |
 | HubSpot | `hubspot:main` | Private-app access token (bearer) |
-| Helm | `helm:main` | Helm Public API v1 tenant API key (bearer) |
+| Helm | `helm:main` + named keys | Helm Public API v1 tenant API keys (bearer); extra keys are added in Nexus Accounts and tried automatically |
 | SharePoint | `microsoft:main` | Microsoft Graph delegated user OAuth |
 | Outlook Mail | `microsoft:main` | Microsoft Graph delegated user OAuth |
 | Outlook Calendar | `microsoft:main` | Microsoft Graph delegated user OAuth |
@@ -85,7 +85,7 @@ The app reads ALL static secrets from environment variables (see `.env.example`)
 | `STATUS_TOKEN` | Read-only bearer token for GET /status (separate from INBOUND_TOKEN) |
 | `CONNECTEAM_KEY` | Connecteam API key (sent as `X-API-KEY` header) |
 | `HUBSPOT_MAIN` | HubSpot private-app access token |
-| `HELM_API_KEY` | Helm Public API key (`helm_...`), made in Helm Tenant Admin > API keys. Its scopes decide what the `helm_*` tools may read and write |
+| `HELM_API_KEY` | Helm Public API key (`helm_...`), made in Helm Tenant Admin > API keys. Its scopes decide what the `helm_*` tools may read and write. More keys for the same tenant are added in Nexus Accounts > Helm (`/accounts/helm-key`); each `helm_*` call tries this key first, then the added keys, and uses the first whose scopes allow it |
 | `NEXUS_APP_URL` | The Nexus web app (Base44), e.g. `https://nexus-beacon.base44.app`. The owner signs in there to approve an AI client or a Microsoft connection, and the server reads added APIs from it |
 | `NEXUS_BRIDGE_SECRET` | Shared with the Base44 app (same value in its secrets). Signs sign-in approvals and guards its `nexusApiConnections` function |
 | `HELM_BASE_URL` | The Helm deploy to call, e.g. `https://helm.beaconfire.co` (production) or `https://dev.takesthehelm.com` |

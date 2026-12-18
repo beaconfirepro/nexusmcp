@@ -30,6 +30,8 @@ const ACCESS_OPTIONS = [
 
 export default function AddAccountDialog({ open, onOpenChange, provider = 'microsoft' }) {
   const isQbo = provider === 'qbo';
+  const isHelm = provider === 'helm';
+  const named = isQbo || isHelm;
   const [name, setName] = useState('');
   const [alias, setAlias] = useState('');
   const [mode, setMode] = useState('read_only');
@@ -46,8 +48,8 @@ export default function AddAccountDialog({ open, onOpenChange, provider = 'micro
     }
   }, [open]);
 
-  const qboAlias = slugify(name);
-  const valid = isQbo ? Boolean(name.trim()) && ALIAS_RE.test(qboAlias) : ALIAS_RE.test(alias);
+  const accountAlias = slugify(name);
+  const valid = named ? Boolean(name.trim()) && ALIAS_RE.test(accountAlias) : ALIAS_RE.test(alias);
 
   const handleContinue = async () => {
     if (!valid || busy) return;
@@ -59,11 +61,17 @@ export default function AddAccountDialog({ open, onOpenChange, provider = 'micro
       if (!baseUrl) {
         throw new Error('MCP server URL is not configured (set MCP_BASE_URL in Secrets).');
       }
-      window.location.href = isQbo
-        ? `${baseUrl}/connect/qbo?alias=${encodeURIComponent(qboAlias)}&name=${encodeURIComponent(
-            name.trim()
-          )}&mode=${mode}`
-        : `${baseUrl}/connect/${provider}?alias=${encodeURIComponent(alias)}`;
+      if (isQbo) {
+        window.location.href = `${baseUrl}/connect/qbo?alias=${encodeURIComponent(
+          accountAlias
+        )}&name=${encodeURIComponent(name.trim())}&mode=${mode}`;
+      } else if (isHelm) {
+        window.location.href = `${baseUrl}/accounts/helm-key?alias=${encodeURIComponent(
+          accountAlias
+        )}&name=${encodeURIComponent(name.trim())}`;
+      } else {
+        window.location.href = `${baseUrl}/connect/${provider}?alias=${encodeURIComponent(alias)}`;
+      }
     } catch (err) {
       setError(err.message || 'Could not start the connection.');
       setBusy(false);
@@ -74,11 +82,19 @@ export default function AddAccountDialog({ open, onOpenChange, provider = 'micro
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{isQbo ? 'Add a QuickBooks account' : 'Add a Microsoft account'}</DialogTitle>
+          <DialogTitle>
+            {isQbo
+              ? 'Add a QuickBooks account'
+              : isHelm
+                ? 'Add a Helm key'
+                : 'Add a Microsoft account'}
+          </DialogTitle>
           <DialogDescription>
             {isQbo
               ? 'Name this company and choose what the agent may do with it, then continue to the Nexus approval page and QuickBooks sign-in.'
-              : 'Name this account, then continue to the Nexus approval page and Microsoft sign-in.'}
+              : isHelm
+                ? 'Name this key, then continue to the Nexus approval page and paste the Helm API key there. The key is stored on the server, never in this app.'
+                : 'Name this account, then continue to the Nexus approval page and Microsoft sign-in.'}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -88,40 +104,46 @@ export default function AddAccountDialog({ open, onOpenChange, provider = 'micro
             handleContinue();
           }}
         >
-          {isQbo ? (
+          {named ? (
             <>
               <Label htmlFor="account-name">Account name</Label>
               <Input
                 id="account-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Acme Books"
+                placeholder={isHelm ? 'Helm: PROD — invoicing' : 'Acme Books'}
                 maxLength={60}
                 autoComplete="off"
                 autoFocus
               />
               <p className="text-xs text-muted-foreground">
-                The agent picks this account by this name.
-                {qboAlias ? ` Saved as qbo:${qboAlias}.` : ''}
+                {isHelm
+                  ? 'The server tries each Helm key in turn and uses one whose scopes allow the call.'
+                  : 'The agent picks this account by this name.'}
+                {accountAlias ? ` Saved as ${provider}:${accountAlias}.` : ''}
               </p>
-              <Label className="pt-2">Access</Label>
-              <div className="grid grid-cols-2 gap-2">
-                {ACCESS_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => setMode(option.value)}
-                    className={`rounded-md border px-3 py-2 text-left transition-colors ${
-                      mode === option.value
-                        ? 'border-primary bg-primary/10'
-                        : 'border-input hover:bg-muted'
-                    }`}
-                  >
-                    <span className="block text-sm font-medium">{option.label}</span>
-                    <span className="block text-xs text-muted-foreground">{option.hint}</span>
-                  </button>
-                ))}
-              </div>
+              {isQbo && (
+                <>
+                  <Label className="pt-2">Access</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {ACCESS_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => setMode(option.value)}
+                        className={`rounded-md border px-3 py-2 text-left transition-colors ${
+                          mode === option.value
+                            ? 'border-primary bg-primary/10'
+                            : 'border-input hover:bg-muted'
+                        }`}
+                      >
+                        <span className="block text-sm font-medium">{option.label}</span>
+                        <span className="block text-xs text-muted-foreground">{option.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
             </>
           ) : (
             <>

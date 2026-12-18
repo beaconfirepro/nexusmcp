@@ -9,7 +9,7 @@ const PROVIDERS = [
   { key: 'google', title: 'Google', subtitle: 'Gmail + Calendar' },
   { key: 'qbo', title: 'QuickBooks', subtitle: 'QuickBooks Online', addable: true },
   { key: 'hubspot', title: 'HubSpot', subtitle: 'HubSpot CRM' },
-  { key: 'helm', title: 'Helm', subtitle: 'Helm Public API v1' },
+  { key: 'helm', title: 'Helm', subtitle: 'Helm Public API v1', addable: true },
 ];
 
 export default function Accounts() {
@@ -102,6 +102,7 @@ export default function Accounts() {
               subtitle={subtitle}
               accounts={providers[key]?.accounts}
               addDisabled={!addable}
+              addLabel={key === 'helm' ? 'Add a key' : 'Add an account'}
               onAdd={addable ? () => setDialogProvider(key) : undefined}
               onRemove={baseUrl ? (alias) => handleRemove(key, alias) : undefined}
             />

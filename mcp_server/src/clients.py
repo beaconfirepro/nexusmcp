@@ -62,6 +62,58 @@ def resolve_qbo_account(account: str | None) -> str:
     return _registry.resolve_qbo_account(account)
 
 
+def get_helm_client(account: str | None = None) -> "HelmClient":
+    """Helm client for one named key of the Helm tenant.
+
+    'main' is the key the server itself carries (HELM_API_KEY); every other
+    name is a key added from the Nexus web app and read from the token store.
+    """
+    global _registry
+    if _registry is None:
+        _registry = AccountRegistry(_token_store)
+
+    from src.errors import ProviderError
+
+    alias = _registry.resolve_alias_simple("helm", account)
+    client = _clients["helm"]
+    if alias == "main":
+        return client
+
+    record = _token_store.get_api_key_record("helm", alias)
+    if not record:
+        raise ProviderError(
+            f"No Helm key is stored for helm:{alias}.",
+            provider="helm",
+            hint="Add the key in Nexus Accounts > Helm.",
+        )
+    return client.with_key(record["api_key"])
+
+
+def helm_clients(account: str | None = None) -> list["HelmClient"]:
+    """Helm clients to try, in order.
+
+    A named account yields just that key. With no account the server's own key
+    goes first and every key added in Nexus Accounts follows, so a call the
+    first key may not make (403 ScopeMissing) is retried with a key whose
+    scopes allow it.
+    """
+    if account:
+        return [get_helm_client(account)]
+
+    clients = [get_helm_client(None)]
+    try:
+        for row in _token_store.list_accounts("helm"):
+            if row["alias"] == "main":
+                continue
+            try:
+                clients.append(get_helm_client(row["alias"]))
+            except Exception:
+                continue
+    except Exception:
+        logger.warning("Could not list Helm keys; using the server's own key only")
+    return clients
+
+
 def list_accounts(provider: str) -> list[dict]:
     """Named accounts for a provider (alias, name, access mode)."""
     global _registry

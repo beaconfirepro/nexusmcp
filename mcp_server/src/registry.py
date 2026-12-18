@@ -15,7 +15,7 @@ Google tools (gmail_*, gcal_*) resolve to a google:* login.
 import logging
 
 from src.errors import ProviderError, UnknownAliasError
-from src.token_store import TokenStore
+from src.token_store import TokenStore, account_name
 
 logger = logging.getLogger("mcp_server.registry")
 
@@ -78,7 +78,11 @@ class AccountRegistry:
             # Return the normalized alias (just the alias part, not "provider:alias")
             return account if ":" in account else f"{provider}:{account}"
 
-        # For static-key providers (connecteam, hubspot, helm), validate against defaults
+        # Helm keys: every named key of the tenant is a valid account
+        if provider == "helm":
+            return f"{provider}:{self.resolve_alias_simple(provider, account)}"
+
+        # For static-key providers (connecteam, hubspot), validate against defaults
         if account in DEFAULT_ALIASES.values() or account == DEFAULT_ALIASES.get(provider, "").split(":")[-1]:
             return account if ":" in account else f"{provider}:{account}"
 
@@ -111,6 +115,15 @@ class AccountRegistry:
             if not record:
                 raise UnknownAliasError(account, provider, self._valid_labels(provider))
 
+        # Helm keys added from the Nexus web app live in the token store under
+        # their own name; 'main' is the key the server itself carries.
+        if provider == "helm" and alias != DEFAULT_ALIASES["helm"].split(":")[-1]:
+            if not self._store.get_api_key_record(provider, alias):
+                matched = self._match_name(provider, alias)
+                if not matched:
+                    raise UnknownAliasError(account, provider, self._valid_labels(provider))
+                alias = matched
+
         return alias
 
     # ── Named accounts ──
@@ -132,7 +145,11 @@ class AccountRegistry:
         accounts = self.list_accounts(provider)
         if not accounts:
             return [DEFAULT_ALIASES.get(provider, "").split(":")[-1]]
-        return [f"{a['name']} ({provider}:{a['alias']})" for a in accounts]
+        labels = [f"{a['name']} ({provider}:{a['alias']})" for a in accounts]
+        if provider == "helm":
+            # The server's own key is not a stored row, but it is a valid choice.
+            labels.insert(0, f"{account_name('helm', 'main', None)} (helm:main)")
+        return labels
 
     def resolve_qbo_account(self, account: str | None) -> str:
         """QuickBooks: an agent picks the account by name. A single connected

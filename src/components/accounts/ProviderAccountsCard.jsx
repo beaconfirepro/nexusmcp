@@ -29,6 +29,7 @@ export default function ProviderAccountsCard({
   onAdd,
   onRemove,
   addDisabled = false,
+  addLabel = 'Add an account',
 }) {
   const entries = Object.entries(accounts || {});
 
@@ -47,7 +48,7 @@ export default function ProviderAccountsCard({
           className="shrink-0"
         >
           <Plus className="w-4 h-4 mr-1.5" />
-          {addDisabled ? 'Coming soon' : 'Add an account'}
+          {addDisabled ? 'Coming soon' : addLabel}
         </Button>
       </CardHeader>
       <CardContent className="text-sm space-y-1.5">
@@ -77,7 +78,7 @@ export default function ProviderAccountsCard({
                     <span className="text-xs text-muted-foreground">
                       {STATUS_LABEL[indicator]}
                     </span>
-                    {onRemove && account?.seeded && (
+                    {onRemove && account?.seeded && !(providerKey === 'helm' && alias === 'main') && (
                       <button
                         type="button"
                         onClick={() => onRemove(alias)}

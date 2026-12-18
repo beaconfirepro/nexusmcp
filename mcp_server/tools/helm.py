@@ -9,7 +9,8 @@ helm_request covers writes, bulk and actions.
 """
 from pydantic import Field
 
-from src.clients import get_client
+from src.clients import helm_clients
+from src.errors import ProviderError
 from src.mcp_instance import RO, WRITE, mcp
 from src.models import BaseToolInput
 
@@ -17,22 +18,53 @@ from src.models import BaseToolInput
 RESOURCE_PATTERN = r"^[a-z][a-z0-9-]*$"
 
 
+class HelmBaseInput(BaseToolInput):
+    """Every Helm tool takes the key it should use."""
+    account: str | None = Field(
+        default=None,
+        description="Helm key to use: 'main' for the server's own key, or the name/alias of a "
+                    "key added in Nexus Accounts (e.g. 'prod-invoicing'). Omit to use 'main'.",
+        examples=["main", "prod-invoicing"],
+    )
+
+
+async def _call(input: HelmBaseInput, call):
+    """Run one Helm call, moving to the next key when a key lacks the scope.
+
+    With no key named, every key of the tenant is tried in turn (the server's
+    own key first), so a call lands on a key whose scopes allow it.
+    """
+    last: ProviderError | None = None
+    for client in helm_clients(input.account):
+        try:
+            return client.format(await call(client), input.response_format)
+        except ProviderError as e:
+            if e.status_code not in (401, 403):
+                raise
+            last = e
+
+    raise ProviderError(
+        f"No Helm key was allowed to make this call. Last error: {last}",
+        provider="helm",
+        status_code=last.status_code if last else 0,
+        hint="Add a Helm key with the needed scopes in Nexus Accounts > Helm.",
+    )
+
+
 # ── Ping ──
 
-class HelmPingInput(BaseToolInput):
+class HelmPingInput(HelmBaseInput):
     pass
 
 
 @mcp.tool(annotations=RO, description="Check the Helm API key: returns its tenant (orgId), name, kind and scopes.")
 async def helm_ping(input: HelmPingInput) -> str:
-    client = get_client("helm")
-    result = await client.ping()
-    return client.format(result, input.response_format)
+    return await _call(input, lambda c: c.ping())
 
 
 # ── List records ──
 
-class HelmListInput(BaseToolInput):
+class HelmListInput(HelmBaseInput):
     resource: str = Field(
         pattern=RESOURCE_PATTERN,
         description="Helm resource (e.g. jobs, companies).",
@@ -49,29 +81,28 @@ class HelmListInput(BaseToolInput):
 
 @mcp.tool(annotations=RO, description="List Helm records of one resource, one cursor page at a time.")
 async def helm_list(input: HelmListInput) -> str:
-    client = get_client("helm")
-    result = await client.list_records(input.resource, limit=input.limit,
-                                       cursor=input.cursor, filters=input.filters)
-    return client.format(result, input.response_format)
+    return await _call(
+        input,
+        lambda c: c.list_records(input.resource, limit=input.limit,
+                                 cursor=input.cursor, filters=input.filters),
+    )
 
 
 # ── Get record ──
 
-class HelmGetInput(BaseToolInput):
+class HelmGetInput(HelmBaseInput):
     resource: str = Field(pattern=RESOURCE_PATTERN, description="Helm resource.", examples=["jobs"])
     id: str = Field(pattern=r"^[A-Za-z0-9_-]+$", description="Record id.", examples=["cm3x9k2a10001"])
 
 
 @mcp.tool(annotations=RO, description="Get a single Helm record by id.")
 async def helm_get(input: HelmGetInput) -> str:
-    client = get_client("helm")
-    result = await client.get_record(input.resource, input.id)
-    return client.format(result, input.response_format)
+    return await _call(input, lambda c: c.get_record(input.resource, input.id))
 
 
 # ── Escape-hatch ──
 
-class HelmRequestInput(BaseToolInput):
+class HelmRequestInput(HelmBaseInput):
     method: str = Field(description="HTTP method.", examples=["GET", "POST", "PATCH", "DELETE"])
     path: str = Field(
         pattern=r"^/",
@@ -94,7 +125,8 @@ class HelmRequestInput(BaseToolInput):
           description="Call ANY Helm Public API v1 endpoint (create, update, delete, bulk, actions). "
                       "Escape-hatch for full API coverage.")
 async def helm_request(input: HelmRequestInput) -> str:
-    client = get_client("helm")
-    result = await client.generic_request(input.method, input.path, query=input.query,
-                                          body=input.body, idempotency_key=input.idempotency_key)
-    return client.format(result, input.response_format)
+    return await _call(
+        input,
+        lambda c: c.generic_request(input.method, input.path, query=input.query,
+                                    body=input.body, idempotency_key=input.idempotency_key),
+    )

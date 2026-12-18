@@ -36,9 +36,24 @@ logger = logging.getLogger("mcp_server.account_routes")
 
 _QBO_SCOPE = "com.intuit.quickbooks.accounting"
 _COOKIE = "qbo_connect"
+_HELM_COOKIE = "helm_key"
 _COOKIE_TTL = 600
 _ALIAS_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
-_REMOVABLE = ("qbo", "microsoft", "google")
+_REMOVABLE = ("qbo", "microsoft", "google", "helm")
+
+_HELM_FORM = """<h1>🔑 Add a Helm key</h1>
+<p class="sub">One key of the Helm tenant. Keys are tried in turn, so a call lands on a key
+whose scopes allow it — the agent never sees the key itself.</p>
+<form method="POST" action="{action}">
+  <label for="name">Key name</label>
+  <input type="text" id="name" name="name" value="{name}" placeholder="Helm: PROD — invoicing" maxlength="60" required />
+  <label for="alias">Alias</label>
+  <input type="text" id="alias" name="alias" value="{alias}" placeholder="prod-invoicing" pattern="[a-z0-9][a-z0-9_-]{{0,31}}" required />
+  <label for="key">Helm API key</label>
+  <input type="password" id="key" name="key" placeholder="helm_..." autocomplete="off" required />
+  <button type="submit">Sign in to Nexus, then save</button>
+</form>
+{error}"""
 
 _FORM = """<h1>🔗 Connect QuickBooks account</h1>
 <p class="sub">Name this company, then sign in with the QuickBooks login that owns it.
@@ -84,6 +99,106 @@ def _form(
         ),
         status_code,
     )
+
+
+def _helm_form(
+    request: Request,
+    name: str = "",
+    alias: str = "",
+    error: str = "",
+    status_code: int = 200,
+) -> HTMLResponse:
+    err = f'<p class="error">{html.escape(error)}</p>' if error else ""
+    return _page(
+        _HELM_FORM.format(
+            action=f"{_base(request)}/accounts/helm-key",
+            name=html.escape(name),
+            alias=html.escape(alias),
+            error=err,
+        ),
+        status_code,
+    )
+
+
+def _helm_key_list() -> str:
+    rows = [("helm:main", "the server's own key")]
+    for a in get_token_store().list_accounts("helm"):
+        rows.append((f"helm:{a['alias']}", a["name"]))
+    items = "".join(
+        f"<li><strong>{html.escape(name)}</strong> — <code>{html.escape(label)}</code></li>"
+        for label, name in rows
+    )
+    return f"<ul style='margin:.5rem 0 0 1.1rem;font-size:.9rem'>{items}</ul>"
+
+
+async def add_helm_key(request: Request):
+    """Add one named key of the Helm tenant; the key is typed on this page only."""
+    s = request.app.state.settings
+
+    if request.method == "GET":
+        q = request.query_params
+        return _helm_form(request, q.get("name", "").strip(), q.get("alias", "").strip().lower())
+
+    form = await request.form()
+    name = str(form.get("name", "")).strip()
+    alias = str(form.get("alias", "")).strip().lower()
+    key = str(form.get("key", "")).strip()
+
+    if not (name and alias and key):
+        return _helm_form(request, name, alias, "Name, alias and key are all required.", 400)
+    if not _ALIAS_RE.match(alias) or alias == "main":
+        return _helm_form(
+            request, name, alias,
+            "Alias must be 1-32 chars of lowercase letters, digits, '-' or '_', and not 'main'.", 400,
+        )
+    if len(name) > 60:
+        return _helm_form(request, name, alias, "Key name must be 60 characters or fewer.", 400)
+
+    resp = redirect_to_sign_in(
+        s, {"kind": "add_helm_key", "alias": alias, "name": name},
+        purpose=f"Add the Helm key '{name}' to Nexus as helm:{alias}",
+    )
+    resp.set_cookie(
+        _HELM_COOKIE,
+        jwt.encode(
+            {"alias": alias, "name": name, "key": key, "exp": int(time.time()) + _COOKIE_TTL},
+            s.JWT_SIGNING_KEY, algorithm="HS256",
+        ),
+        max_age=_COOKIE_TTL, httponly=True, samesite="lax",
+        secure=_base(request).startswith("https://"), path="/",
+    )
+    return resp
+
+
+def finish_add_helm_key(request: Request, alias: str, name: str) -> HTMLResponse:
+    """The owner approved on the Nexus web app: store the key from the cookie."""
+    s = request.app.state.settings
+    try:
+        ctx = jwt.decode(
+            request.cookies.get(_HELM_COOKIE, ""), s.JWT_SIGNING_KEY, algorithms=["HS256"]
+        )
+    except Exception:
+        return _page(
+            "<h1>Add a Helm key</h1><p class='error'>Your session expired. Please start again.</p>", 400
+        )
+    if ctx.get("alias") != alias:
+        return _page(
+            "<h1>Add a Helm key</h1><p class='error'>That key does not match this request. "
+            "Please start again.</p>", 400,
+        )
+
+    get_token_store().save_api_key("helm", alias, ctx["key"], name=name)
+    logger.info("Stored Helm key helm:%s", alias)
+
+    page = _page(
+        f'<h1>✅ Key added</h1><p class="ok"><strong>{html.escape(name)}</strong> is now '
+        f'<code>helm:{html.escape(alias)}</code>. Calls its scopes allow use it automatically.</p>'
+        f'<p class="sub">Helm keys:</p>{_helm_key_list()}'
+        f'<p style="margin-top:1rem"><a href="{_base(request)}/accounts/helm-key">Add another key</a>'
+        f' &nbsp;·&nbsp; <a href="{s.NEXUS_APP_URL.rstrip("/")}/accounts">Back to Nexus Accounts</a></p>'
+    )
+    page.delete_cookie(_HELM_COOKIE, path="/")
+    return page
 
 
 def _account_list() -> str:
@@ -220,6 +335,11 @@ async def remove_account(request: Request):
 
     if provider not in _REMOVABLE or not alias:
         return _page("<h1>Remove an account</h1><p class='error'>Missing or unknown account.</p>", 400)
+    if provider == "helm" and alias == "main":
+        return _page(
+            "<h1>Remove an account</h1><p class='error'>helm:main is the server's own key and "
+            "cannot be removed here.</p>", 400,
+        )
 
     return redirect_to_sign_in(
         s, {"kind": "remove_account", "provider": provider, "alias": alias},

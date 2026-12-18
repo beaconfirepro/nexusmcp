@@ -38,6 +38,7 @@ DEFAULT_ACCESS_MODE = ACCESS_READ_WRITE
 # original account reads as something meaningful instead of "main".
 _LEGACY_NAMES = {
     ("qbo", "main"): "QuickBooks: DEV",
+    ("helm", "main"): "Helm: PROD",
 }
 
 
@@ -133,6 +134,37 @@ class TokenStore:
 
         self._get_client().upsert_entity(entity)
         logger.info("Persisted token for %s:%s", provider, alias)
+
+    def save_api_key(
+        self,
+        provider: str,
+        alias: str,
+        api_key: str,
+        name: str | None = None,
+        access_mode: str | None = None,
+    ):
+        """Store a static API key as its own named account row (Helm keys).
+
+        The key is write-only: no read path ever returns it to a browser or a
+        tool response — only the provider client uses it."""
+        entity = {
+            "PartitionKey": provider,
+            "RowKey": alias,
+            "api_key": api_key,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        if name:
+            entity["name"] = name
+        if access_mode:
+            entity["access_mode"] = access_mode
+
+        self._get_client().upsert_entity(entity)
+        logger.info("Stored API key for %s:%s", provider, alias)
+
+    def get_api_key_record(self, provider: str, alias: str) -> dict | None:
+        """The stored key row for a named account, or None."""
+        record = self.get_token_record(provider, alias)
+        return record if record and record.get("api_key") else None
 
     def get_cached_access_token(self, provider: str, alias: str) -> str | None:
         """Return a cached access token if still valid, else None."""
