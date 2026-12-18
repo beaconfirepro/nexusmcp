@@ -43,6 +43,8 @@ _OPEN_PATHS = frozenset({
     "/connect/microsoft/callback",
     "/connect/qbo",
     "/connect/qbo/callback",
+    "/connect/google",
+    "/connect/google/callback",
     "/accounts/remove",
 })
 

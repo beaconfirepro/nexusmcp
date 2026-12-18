@@ -70,6 +70,11 @@ export default function ProviderAccountsCard({
                     </span>
                   </span>
                   <span className="flex items-center gap-2 shrink-0">
+                    {providerKey === 'helm' && account?.endpoint && (
+                      <span className="text-[11px] rounded-full border px-2 py-0.5 text-muted-foreground">
+                        {account.endpoint.replace(/^https?:\/\//, '')}
+                      </span>
+                    )}
                     {providerKey === 'qbo' && account?.access_mode && (
                       <span className="text-[11px] rounded-full border px-2 py-0.5 text-muted-foreground">
                         {account.access_mode === 'read_only' ? 'Read only' : 'Read & write'}

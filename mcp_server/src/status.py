@@ -171,6 +171,8 @@ async def _check_account(provider: str, alias: str, settings: Settings) -> dict:
     expires_at = record.get("expires_at") if record else None
     name = account_name(provider, alias, (record or {}).get("name"))
     access_mode = (record or {}).get("access_mode") or DEFAULT_ACCESS_MODE
+    # Which Helm deploy this key belongs to (a key only works on its own deploy).
+    endpoint = ((record or {}).get("base_url") or settings.HELM_BASE_URL) if provider == "helm" else None
 
     reachable = False
     error: str | None = None
@@ -192,6 +194,7 @@ async def _check_account(provider: str, alias: str, settings: Settings) -> dict:
     return {
         "name": name,
         "access_mode": access_mode,
+        "endpoint": endpoint,
         "configured": configured,
         "seeded": seeded,
         "reachable": reachable,

@@ -29,9 +29,9 @@ class HelmClient(BaseProviderClient):
         super().__init__("helm", base_url)
         self._api_key = api_key
 
-    def with_key(self, api_key: str) -> "HelmClient":
-        """The same Helm tenant, authenticated with one of its other keys."""
-        return HelmClient(api_key, self.base_url)
+    def with_key(self, api_key: str, base_url: str | None = None) -> "HelmClient":
+        """One of the tenant's other keys — on its own deploy when the key names one."""
+        return HelmClient(api_key, base_url or self.base_url)
 
     def _headers(self, idempotency_key: str | None = None) -> dict:
         headers = {

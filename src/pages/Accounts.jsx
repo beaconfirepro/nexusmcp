@@ -6,7 +6,7 @@ import AddAccountDialog from '@/components/accounts/AddAccountDialog';
 
 const PROVIDERS = [
   { key: 'microsoft', title: 'Microsoft', subtitle: 'Outlook + SharePoint', addable: true },
-  { key: 'google', title: 'Google', subtitle: 'Gmail + Calendar' },
+  { key: 'google', title: 'Google', subtitle: 'Gmail + Calendar', addable: true },
   { key: 'qbo', title: 'QuickBooks', subtitle: 'QuickBooks Online', addable: true },
   { key: 'hubspot', title: 'HubSpot', subtitle: 'HubSpot CRM' },
   { key: 'helm', title: 'Helm', subtitle: 'Helm Public API v1', addable: true },

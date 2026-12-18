@@ -85,7 +85,7 @@ The app reads ALL static secrets from environment variables (see `.env.example`)
 | `STATUS_TOKEN` | Read-only bearer token for GET /status (separate from INBOUND_TOKEN) |
 | `CONNECTEAM_KEY` | Connecteam API key (sent as `X-API-KEY` header) |
 | `HUBSPOT_MAIN` | HubSpot private-app access token |
-| `HELM_API_KEY` | Helm Public API key (`helm_...`), made in Helm Tenant Admin > API keys. Its scopes decide what the `helm_*` tools may read and write. More keys for the same tenant are added in Nexus Accounts > Helm (`/accounts/helm-key`); each `helm_*` call tries this key first, then the added keys, and uses the first whose scopes allow it |
+| `HELM_API_KEY` | Helm Public API key (`helm_...`), made in Helm Tenant Admin > API keys. Its scopes decide what the `helm_*` tools may read and write. More keys for the same tenant are added in Nexus Accounts > Helm (`/accounts/helm-key`); each `helm_*` call tries this key first, then the added keys, and uses the first whose scopes allow it. Each added key records the deploy it was made in (production `https://helm.beaconfire.co` or dev `https://dev.takesthehelm.com`) and is checked and called there, so keys from both deploys can live side by side |
 | `ADMIN_EMAILS` | Comma-separated owners who may sign in to this server's admin pages (`/admin`) with Microsoft, e.g. `owner@beaconfire.co`. When set, approvals and the API list live on this server instead of the Base44 web app. See "Admin pages" below |
 | `API_CONNECTIONS_TABLE` | Table for the APIs added on the admin APIs page (default: `apiconnections`), in `TOKEN_STORE_ACCOUNT` |
 | `NEXUS_APP_URL` | Legacy, optional once `ADMIN_EMAILS` is set. The Nexus web app on Base44, e.g. `https://nexus-beacon.base44.app`. Used for sign-in while `ADMIN_EMAILS` is unset, and as a read-only fallback for APIs not yet in `API_CONNECTIONS_TABLE` |
@@ -152,7 +152,8 @@ Set these as env vars: `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `TENANT_ID`.
 
 1. Go to [Google Cloud Console → APIs & Services → Credentials](https://console.cloud.google.com/apis/credentials).
 2. Create an OAuth 2.0 Client ID (Web application).
-3. Add authorized redirect URI: `http://localhost:8765/callback`.
+3. Add authorized redirect URIs: `http://localhost:8765/callback` (seed script) and
+   `<MCP_BASE_URL>/connect/google/callback` (the browser "Add an account" flow).
 4. Under **OAuth consent screen**, add the scopes:
    - `https://mail.google.com/`
    - `https://www.googleapis.com/auth/calendar`
@@ -241,6 +242,21 @@ with that Microsoft account (the picker is always shown). The refresh token is s
 `microsoft:<alias>`; pass `account="microsoft:work2"` to `outlook_*` /
 `sharepoint_*` / `graph_request`. Re-running with an existing alias re-authorizes it.
 The accounts must be in the tenant set by `TENANT_ID`.
+
+---
+
+## Connecting extra Google accounts from the browser
+
+No local scripts needed. Once, add this **Web** redirect URI to the Google OAuth
+client: `<MCP_BASE_URL>/connect/google/callback`.
+
+Then for each account, click **Add an account** next to Google on the Accounts page of the
+Nexus web app (or open `<MCP_BASE_URL>/connect/google`), enter an alias (e.g. `work2`),
+approve it on the Nexus web app (signed in as an admin), and sign in with that Google
+account. The refresh token is stored as `google:<alias>`; pass `account="google:work2"` to
+`gmail_*` / `gcal_*`. Re-running with an existing alias re-authorizes it. The flow always
+sends `access_type=offline` and `prompt=consent`, so a refresh token comes back even for an
+account that granted these scopes before.
 
 ---
 

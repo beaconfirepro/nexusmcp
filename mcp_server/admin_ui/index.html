@@ -91,7 +91,7 @@
 <script>
 const PROVIDERS = [
   { key: 'microsoft', title: 'Microsoft', sub: 'Outlook + SharePoint', add: 'microsoft' },
-  { key: 'google', title: 'Google', sub: 'Gmail + Calendar' },
+  { key: 'google', title: 'Google', sub: 'Gmail + Calendar', add: 'google' },
   { key: 'qbo', title: 'QuickBooks', sub: 'QuickBooks Online', add: '/connect/qbo' },
   { key: 'hubspot', title: 'HubSpot', sub: 'HubSpot CRM' },
   { key: 'helm', title: 'Helm', sub: 'Helm Public API v1', add: '/accounts/helm-key', addLabel: 'Add a key' },
@@ -195,9 +195,10 @@ document.addEventListener('click', async (e) => {
   const t = e.target;
   try {
     if (t.dataset.add) {
-      if (t.dataset.add === 'microsoft') {
-        const alias = prompt('Alias for this Microsoft account (e.g. work2):');
-        if (alias) location.href = '/connect/microsoft?alias=' + encodeURIComponent(alias.trim().toLowerCase());
+      if (t.dataset.add === 'microsoft' || t.dataset.add === 'google') {
+        const kind = t.dataset.add === 'google' ? 'Google' : 'Microsoft';
+        const alias = prompt(`Alias for this ${kind} account (e.g. work2):`);
+        if (alias) location.href = `/connect/${t.dataset.add}?alias=` + encodeURIComponent(alias.trim().toLowerCase());
       } else {
         location.href = PROVIDERS.find((p) => p.key === t.dataset.add).add;
       }

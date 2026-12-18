@@ -299,3 +299,22 @@ def test_base44_only_mode_unchanged(monkeypatch):
     monkeypatch.setattr(client, "request", fake_request)
     assert asyncio.run(client.list_connections()) == [{"slug": "helm"}]
     assert calls == [("GET", "/nexusApiConnections", {"Authorization": "Bearer b"})]
+
+
+def test_approve_runs_async_steps(env, monkeypatch):
+    """An approved step that is itself async (adding a Helm key checks it with Helm first)."""
+    from src import bridge_routes
+    from src.bridge import sign_request
+    seen = []
+
+    async def fake_finish(request, alias, name):
+        from starlette.responses import HTMLResponse
+        seen.append((alias, name))
+        return HTMLResponse("added")
+
+    monkeypatch.setattr(bridge_routes, "finish_add_helm_key", fake_finish)
+    req = sign_request({"kind": "add_helm_key", "alias": "prod", "name": "Helm: PROD"}, env["settings"].JWT_SIGNING_KEY)
+    r = call(env["app"], "POST", "/admin/approve",
+             body=urllib.parse.urlencode({"request": req, "decision": "approve", "csrf": _csrf(env)}),
+             headers={"content-type": "application/x-www-form-urlencoded"}, cookies=env["cookies"])
+    assert r.status == 200 and r.text == "added" and seen == [("prod", "Helm: PROD")]

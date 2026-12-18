@@ -93,7 +93,7 @@ def get_helm_client(account: str | None = None) -> "HelmClient":
             provider="helm",
             hint="Add the key in Nexus Accounts > Helm.",
         )
-    return client.with_key(record["api_key"])
+    return client.with_key(record["api_key"], record.get("base_url"))
 
 
 def helm_clients(account: str | None = None) -> list["HelmClient"]:

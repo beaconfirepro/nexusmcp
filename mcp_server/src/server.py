@@ -37,6 +37,7 @@ from src.oauth_routes import (
     token as oauth_token,
 )
 from src.connect_routes import connect_microsoft, connect_microsoft_callback
+from src.google_connect_routes import connect_google, connect_google_callback
 from src.account_routes import add_helm_key, connect_qbo, connect_qbo_callback, remove_account
 from src.bridge_routes import authorize_bridge
 from src import admin_auth, admin_routes
@@ -115,6 +116,8 @@ app = Starlette(
         Route("/connect/microsoft/callback", connect_microsoft_callback, methods=["GET"]),
         Route("/connect/qbo", connect_qbo, methods=["GET", "POST"]),
         Route("/connect/qbo/callback", connect_qbo_callback, methods=["GET"]),
+        Route("/connect/google", connect_google, methods=["GET", "POST"]),
+        Route("/connect/google/callback", connect_google_callback, methods=["GET"]),
         Route("/accounts/helm-key", add_helm_key, methods=["GET", "POST"]),
         Route("/accounts/remove", remove_account, methods=["GET"]),
         # Admin pages (replace the Base44 web app; on when ADMIN_EMAILS is set)

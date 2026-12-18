@@ -127,7 +127,7 @@ async def approve(request: Request):
 
     logger.info("Admin %s approved %s", admin["email"], claims.get("kind"))
     try:
-        return complete_approved(request, claims, owner=admin["email"])
+        return await complete_approved(request, claims, owner=admin["email"])
     except BridgeError:
         return _refused("This approval link is invalid or has expired. Please start again.", 400)
 

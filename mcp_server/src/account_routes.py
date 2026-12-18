@@ -28,8 +28,10 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse
 
 from src.bridge import redirect_to_sign_in
-from src.clients import get_token_store
+from src.clients import get_client, get_token_store
 from src.connect_routes import _base, _page
+from src.errors import ProviderError
+from src.providers.helm import HelmClient
 from src.token_store import ACCESS_READ_ONLY, ACCESS_READ_WRITE, ACCESS_MODES
 
 logger = logging.getLogger("mcp_server.account_routes")
@@ -41,6 +43,13 @@ _COOKIE_TTL = 600
 _ALIAS_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 _REMOVABLE = ("qbo", "microsoft", "google", "helm")
 
+# Helm deploys a key can belong to. A key only works on the deploy that issued it,
+# so each stored key remembers which one it was checked against.
+_HELM_DEPLOYS = {
+    "prod": "https://helm.beaconfire.co",
+    "dev": "https://dev.takesthehelm.com",
+}
+
 _HELM_FORM = """<h1>🔑 Add a Helm key</h1>
 <p class="sub">One key of the Helm tenant. Keys are tried in turn, so a call lands on a key
 whose scopes allow it — the agent never sees the key itself.</p>
@@ -51,6 +60,11 @@ whose scopes allow it — the agent never sees the key itself.</p>
   <input type="text" id="alias" name="alias" value="{alias}" placeholder="prod-invoicing" pattern="[a-z0-9][a-z0-9_-]{{0,31}}" required />
   <label for="key">Helm API key</label>
   <input type="password" id="key" name="key" placeholder="helm_..." autocomplete="off" required />
+  <label for="base">Helm deploy the key belongs to</label>
+  <select id="base" name="base">
+    <option value="prod" {prod}>Production — helm.beaconfire.co</option>
+    <option value="dev" {dev}>Dev — dev.takesthehelm.com</option>
+  </select>
   <button type="submit">Sign in to Nexus, then save</button>
 </form>
 {error}"""
@@ -107,6 +121,7 @@ def _helm_form(
     alias: str = "",
     error: str = "",
     status_code: int = 200,
+    base: str = "prod",
 ) -> HTMLResponse:
     err = f'<p class="error">{html.escape(error)}</p>' if error else ""
     return _page(
@@ -114,6 +129,8 @@ def _helm_form(
             action=f"{_base(request)}/accounts/helm-key",
             name=html.escape(name),
             alias=html.escape(alias),
+            prod="selected" if base != "dev" else "",
+            dev="selected" if base == "dev" else "",
             error=err,
         ),
         status_code,
@@ -137,22 +154,29 @@ async def add_helm_key(request: Request):
 
     if request.method == "GET":
         q = request.query_params
-        return _helm_form(request, q.get("name", "").strip(), q.get("alias", "").strip().lower())
+        return _helm_form(
+            request, q.get("name", "").strip(), q.get("alias", "").strip().lower(),
+            base=q.get("base", "prod").strip().lower(),
+        )
 
     form = await request.form()
     name = str(form.get("name", "")).strip()
     alias = str(form.get("alias", "")).strip().lower()
     key = str(form.get("key", "")).strip()
+    base = str(form.get("base", "prod")).strip().lower()
+    if base not in _HELM_DEPLOYS:
+        base = "prod"
 
     if not (name and alias and key):
-        return _helm_form(request, name, alias, "Name, alias and key are all required.", 400)
+        return _helm_form(request, name, alias, "Name, alias and key are all required.", 400, base)
     if not _ALIAS_RE.match(alias) or alias == "main":
         return _helm_form(
             request, name, alias,
-            "Alias must be 1-32 chars of lowercase letters, digits, '-' or '_', and not 'main'.", 400,
+            "Alias must be 1-32 chars of lowercase letters, digits, '-' or '_', and not 'main'.",
+            400, base,
         )
     if len(name) > 60:
-        return _helm_form(request, name, alias, "Key name must be 60 characters or fewer.", 400)
+        return _helm_form(request, name, alias, "Key name must be 60 characters or fewer.", 400, base)
 
     resp = redirect_to_sign_in(
         s, {"kind": "add_helm_key", "alias": alias, "name": name},
@@ -161,7 +185,10 @@ async def add_helm_key(request: Request):
     resp.set_cookie(
         _HELM_COOKIE,
         jwt.encode(
-            {"alias": alias, "name": name, "key": key, "exp": int(time.time()) + _COOKIE_TTL},
+            {
+                "alias": alias, "name": name, "key": key, "base": base,
+                "exp": int(time.time()) + _COOKIE_TTL,
+            },
             s.JWT_SIGNING_KEY, algorithm="HS256",
         ),
         max_age=_COOKIE_TTL, httponly=True, samesite="lax",
@@ -170,8 +197,8 @@ async def add_helm_key(request: Request):
     return resp
 
 
-def finish_add_helm_key(request: Request, alias: str, name: str) -> HTMLResponse:
-    """The owner approved on the Nexus web app: store the key from the cookie."""
+async def finish_add_helm_key(request: Request, alias: str, name: str) -> HTMLResponse:
+    """The owner approved on the Nexus web app: check the key with Helm, then store it."""
     s = request.app.state.settings
     try:
         ctx = jwt.decode(
@@ -187,12 +214,37 @@ def finish_add_helm_key(request: Request, alias: str, name: str) -> HTMLResponse
             "Please start again.</p>", 400,
         )
 
-    get_token_store().save_api_key("helm", alias, ctx["key"], name=name)
+    # Ask Helm about the key before storing it, so a rejected key is reported here
+    # instead of showing up later as a red account. The key is checked against the
+    # deploy it was made in, not the server's default one.
+    base = ctx.get("base", "prod")
+    deploy = _HELM_DEPLOYS.get(base, _HELM_DEPLOYS["prod"])
+    try:
+        await HelmClient(ctx["key"], f"{deploy}/api/v1").ping()
+    except ProviderError as e:
+        retry = (
+            f"{_base(request)}/accounts/helm-key?alias={urllib.parse.quote(alias)}"
+            f"&name={urllib.parse.quote(name)}&base={urllib.parse.quote(base)}"
+        )
+        page = _page(
+            '<h1>Helm rejected this key</h1>'
+            f'<p class="error">{html.escape(str(e))}</p>'
+            f'<p class="sub">The key was checked against '
+            f'<code>{html.escape(deploy)}</code>. A key made in the other Helm deploy is not '
+            f'recognised here, and a key that was not copied in full is rejected the same way.</p>'
+            f'<p style="margin-top:1rem"><a href="{retry}">Try this key again</a></p>',
+            400,
+        )
+        page.delete_cookie(_HELM_COOKIE, path="/")
+        return page
+
+    get_token_store().save_api_key("helm", alias, ctx["key"], name=name, base_url=deploy)
     logger.info("Stored Helm key helm:%s", alias)
 
     page = _page(
         f'<h1>✅ Key added</h1><p class="ok"><strong>{html.escape(name)}</strong> is now '
-        f'<code>helm:{html.escape(alias)}</code>. Calls its scopes allow use it automatically.</p>'
+        f'<code>helm:{html.escape(alias)}</code> on <code>{html.escape(deploy)}</code>. '
+        f'Calls its scopes allow now use it automatically.</p>'
         f'<p class="sub">Helm keys:</p>{_helm_key_list()}'
         f'<p style="margin-top:1rem"><a href="{_base(request)}/accounts/helm-key">Add another key</a>'
         f' &nbsp;·&nbsp; <a href="{s.admin_url}">Back to Nexus Accounts</a></p>'

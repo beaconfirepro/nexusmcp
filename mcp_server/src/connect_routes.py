@@ -44,7 +44,7 @@ _PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NexusMCP — Connect Microsoft Account</title>
+<title>{title}</title>
 <style>
 * {{ margin: 0; padding: 0; box-sizing: border-box; }}
 body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; display: flex; justify-content: center; align-items: center; min-height: 100vh; }}
@@ -52,7 +52,7 @@ body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; 
 h1 {{ font-size: 1.5rem; margin-bottom: 0.5rem; color: #f8fafc; }}
 p.sub {{ font-size: 0.875rem; color: #94a3b8; margin-bottom: 1.5rem; }}
 label {{ display: block; font-size: 0.8rem; font-weight: 500; color: #cbd5e1; margin: 1rem 0 0.5rem; }}
-input[type=text] {{ width: 100%; padding: 0.75rem 1rem; border: 1px solid #475569; border-radius: 8px; background: #0f172a; color: #f1f5f9; font-size: 1rem; }}
+input[type=text], select {{ width: 100%; padding: 0.75rem 1rem; border: 1px solid #475569; border-radius: 8px; background: #0f172a; color: #f1f5f9; font-size: 1rem; }}
 input:focus {{ outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.15); }}
 button {{ width: 100%; padding: 0.75rem; border: none; border-radius: 8px; background: #3b82f6; color: #fff; font-size: 1rem; font-weight: 600; cursor: pointer; margin-top: 1.5rem; }}
 button:hover {{ background: #2563eb; }}
@@ -84,8 +84,10 @@ def _redirect_uri(request: Request) -> str:
     return f"{_base(request)}/connect/microsoft/callback"
 
 
-def _page(body: str, status_code: int = 200) -> HTMLResponse:
-    return HTMLResponse(_PAGE.format(body=body), status_code=status_code)
+def _page(
+    body: str, status_code: int = 200, title: str = "NexusMCP — Connect an account"
+) -> HTMLResponse:
+    return HTMLResponse(_PAGE.format(body=body, title=title), status_code=status_code)
 
 
 def _form(request: Request, alias: str = "", error: str = "", status_code: int = 200) -> HTMLResponse:
