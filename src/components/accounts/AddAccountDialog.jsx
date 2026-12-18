@@ -31,6 +31,7 @@ const ACCESS_OPTIONS = [
 export default function AddAccountDialog({ open, onOpenChange, provider = 'microsoft' }) {
   const isQbo = provider === 'qbo';
   const isHelm = provider === 'helm';
+  const isGoogle = provider === 'google';
   const named = isQbo || isHelm;
   const [name, setName] = useState('');
   const [alias, setAlias] = useState('');
@@ -87,14 +88,18 @@ export default function AddAccountDialog({ open, onOpenChange, provider = 'micro
               ? 'Add a QuickBooks account'
               : isHelm
                 ? 'Add a Helm key'
-                : 'Add a Microsoft account'}
+                : isGoogle
+                  ? 'Add a Google account'
+                  : 'Add a Microsoft account'}
           </DialogTitle>
           <DialogDescription>
             {isQbo
               ? 'Name this company and choose what the agent may do with it, then continue to the Nexus approval page and QuickBooks sign-in.'
               : isHelm
                 ? 'Name this key, then continue to the Nexus approval page and paste the Helm API key there. The key is stored on the server, never in this app.'
-                : 'Name this account, then continue to the Nexus approval page and Microsoft sign-in.'}
+                : isGoogle
+                  ? 'Name this account, then continue to the Nexus approval page and Google sign-in. Gmail and Google Calendar are connected for that Google account.'
+                  : 'Name this account, then continue to the Nexus approval page and Microsoft sign-in.'}
           </DialogDescription>
         </DialogHeader>
         <form

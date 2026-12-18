@@ -44,7 +44,7 @@ _PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NexusMCP — Connect Microsoft Account</title>
+<title>{title}</title>
 <style>
 * {{ margin: 0; padding: 0; box-sizing: border-box; }}
 body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; display: flex; justify-content: center; align-items: center; min-height: 100vh; }}
@@ -84,8 +84,10 @@ def _redirect_uri(request: Request) -> str:
     return f"{_base(request)}/connect/microsoft/callback"
 
 
-def _page(body: str, status_code: int = 200) -> HTMLResponse:
-    return HTMLResponse(_PAGE.format(body=body), status_code=status_code)
+def _page(
+    body: str, status_code: int = 200, title: str = "NexusMCP — Connect an account"
+) -> HTMLResponse:
+    return HTMLResponse(_PAGE.format(body=body, title=title), status_code=status_code)
 
 
 def _form(request: Request, alias: str = "", error: str = "", status_code: int = 200) -> HTMLResponse:
