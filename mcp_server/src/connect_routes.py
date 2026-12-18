@@ -52,7 +52,7 @@ body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; 
 h1 {{ font-size: 1.5rem; margin-bottom: 0.5rem; color: #f8fafc; }}
 p.sub {{ font-size: 0.875rem; color: #94a3b8; margin-bottom: 1.5rem; }}
 label {{ display: block; font-size: 0.8rem; font-weight: 500; color: #cbd5e1; margin: 1rem 0 0.5rem; }}
-input[type=text] {{ width: 100%; padding: 0.75rem 1rem; border: 1px solid #475569; border-radius: 8px; background: #0f172a; color: #f1f5f9; font-size: 1rem; }}
+input[type=text], select {{ width: 100%; padding: 0.75rem 1rem; border: 1px solid #475569; border-radius: 8px; background: #0f172a; color: #f1f5f9; font-size: 1rem; }}
 input:focus {{ outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.15); }}
 button {{ width: 100%; padding: 0.75rem; border: none; border-radius: 8px; background: #3b82f6; color: #fff; font-size: 1rem; font-weight: 600; cursor: pointer; margin-top: 1.5rem; }}
 button:hover {{ background: #2563eb; }}

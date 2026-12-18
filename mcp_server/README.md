@@ -85,7 +85,7 @@ The app reads ALL static secrets from environment variables (see `.env.example`)
 | `STATUS_TOKEN` | Read-only bearer token for GET /status (separate from INBOUND_TOKEN) |
 | `CONNECTEAM_KEY` | Connecteam API key (sent as `X-API-KEY` header) |
 | `HUBSPOT_MAIN` | HubSpot private-app access token |
-| `HELM_API_KEY` | Helm Public API key (`helm_...`), made in Helm Tenant Admin > API keys. Its scopes decide what the `helm_*` tools may read and write. More keys for the same tenant are added in Nexus Accounts > Helm (`/accounts/helm-key`); each `helm_*` call tries this key first, then the added keys, and uses the first whose scopes allow it |
+| `HELM_API_KEY` | Helm Public API key (`helm_...`), made in Helm Tenant Admin > API keys. Its scopes decide what the `helm_*` tools may read and write. More keys for the same tenant are added in Nexus Accounts > Helm (`/accounts/helm-key`); each `helm_*` call tries this key first, then the added keys, and uses the first whose scopes allow it. Each added key records the deploy it was made in (production `https://helm.beaconfire.co` or dev `https://dev.takesthehelm.com`) and is checked and called there, so keys from both deploys can live side by side |
 | `NEXUS_APP_URL` | The Nexus web app (Base44), e.g. `https://nexus-beacon.base44.app`. The owner signs in there to approve an AI client or a Microsoft connection, and the server reads added APIs from it |
 | `NEXUS_BRIDGE_SECRET` | Shared with the Base44 app (same value in its secrets). Signs sign-in approvals and guards its `nexusApiConnections` function |
 | `HELM_BASE_URL` | The Helm deploy to call, e.g. `https://helm.beaconfire.co` (production) or `https://dev.takesthehelm.com` |

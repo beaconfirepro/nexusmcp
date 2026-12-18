@@ -142,6 +142,7 @@ class TokenStore:
         api_key: str,
         name: str | None = None,
         access_mode: str | None = None,
+        base_url: str | None = None,
     ):
         """Store a static API key as its own named account row (Helm keys).
 
@@ -157,6 +158,8 @@ class TokenStore:
             entity["name"] = name
         if access_mode:
             entity["access_mode"] = access_mode
+        if base_url:
+            entity["base_url"] = base_url
 
         self._get_client().upsert_entity(entity)
         logger.info("Stored API key for %s:%s", provider, alias)
