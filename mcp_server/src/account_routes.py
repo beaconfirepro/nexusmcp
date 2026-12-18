@@ -247,7 +247,7 @@ async def finish_add_helm_key(request: Request, alias: str, name: str) -> HTMLRe
         f'Calls its scopes allow now use it automatically.</p>'
         f'<p class="sub">Helm keys:</p>{_helm_key_list()}'
         f'<p style="margin-top:1rem"><a href="{_base(request)}/accounts/helm-key">Add another key</a>'
-        f' &nbsp;·&nbsp; <a href="{s.NEXUS_APP_URL.rstrip("/")}/accounts">Back to Nexus Accounts</a></p>'
+        f' &nbsp;·&nbsp; <a href="{s.admin_url}">Back to Nexus Accounts</a></p>'
     )
     page.delete_cookie(_HELM_COOKIE, path="/")
     return page
@@ -373,7 +373,7 @@ async def connect_qbo_callback(request: Request):
         f'<code>qbo:{html.escape(ctx["alias"])}</code> ({access}).</p>'
         f'<p class="sub">QuickBooks accounts:</p>{_account_list()}'
         f'<p style="margin-top:1rem"><a href="{_base(request)}/connect/qbo">Connect another account</a>'
-        f' &nbsp;·&nbsp; <a href="{s.NEXUS_APP_URL.rstrip("/")}/accounts">Back to Nexus Accounts</a></p>'
+        f' &nbsp;·&nbsp; <a href="{s.admin_url}">Back to Nexus Accounts</a></p>'
     )
     page.delete_cookie(_COOKIE, path="/connect/qbo")
     return page
@@ -414,5 +414,5 @@ def finish_remove_account(request: Request, provider: str, alias: str) -> HTMLRe
     else:
         body = f"<h1>Not found</h1><p class='sub'>No stored credentials for {label}.</p>"
 
-    body += f'<p style="margin-top:1rem"><a href="{s.NEXUS_APP_URL.rstrip("/")}/accounts">Back to Nexus Accounts</a></p>'
+    body += f'<p style="margin-top:1rem"><a href="{s.admin_url}">Back to Nexus Accounts</a></p>'
     return _page(body, 200 if removed else 404)

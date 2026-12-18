@@ -1,6 +1,11 @@
 """
 Sign-in through the Nexus web app (Base44) — replaces the owner password.
 
+When ADMIN_EMAILS is set, steps 1-3 happen on this server instead: the request
+goes to /admin/approve (src/admin_routes.py), the owner signs in with Microsoft
+and approves there, and no assertion crosses between apps. The Base44 path below
+stays until NEXUS_APP_URL and NEXUS_BRIDGE_SECRET are removed.
+
 Flow (contract shared with the Base44 app's /mcp-authorize page and its
 mcpAuthorize function):
   1. A server page that needs the owner (/authorize, /connect/microsoft) packs
@@ -74,7 +79,10 @@ def verify_assertion(assertion: str, bridge_secret: str) -> dict:
 
 
 def redirect_to_sign_in(settings, claims: dict, purpose: str) -> RedirectResponse:
-    """Send the browser to the Nexus web app to sign in and approve."""
+    """Send the browser to sign in and approve: this server's own approve page
+    when the admin pages are set up (ADMIN_EMAILS), else the Base44 web app."""
     request_token = sign_request(claims, settings.JWT_SIGNING_KEY)
     query = urllib.parse.urlencode({"request": request_token, "purpose": purpose})
+    if settings.admin_enabled:
+        return RedirectResponse(f"{settings.MCP_BASE_URL.rstrip('/')}/admin/approve?{query}", status_code=302)
     return RedirectResponse(f"{settings.NEXUS_APP_URL.rstrip('/')}/mcp-authorize?{query}", status_code=302)

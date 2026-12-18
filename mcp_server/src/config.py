@@ -5,7 +5,9 @@ Container Apps injects Key Vault secret values as env vars via
 Key Vault-reference secrets resolved with the attached managed identity.
 
 Env var contract (see .env.example for descriptions):
-  STATUS_TOKEN, MCP_BASE_URL, NEXUS_APP_URL, NEXUS_BRIDGE_SECRET, JWT_SIGNING_KEY,
+  STATUS_TOKEN, MCP_BASE_URL, JWT_SIGNING_KEY,
+  ADMIN_EMAILS, API_CONNECTIONS_TABLE                       (admin pages on this server)
+  NEXUS_APP_URL, NEXUS_BRIDGE_SECRET                        (legacy Base44 web app)
   CONNECTEAM_KEY, HUBSPOT_MAIN, HELM_API_KEY, HELM_BASE_URL,
   QBO_CLIENT_ID, QBO_CLIENT_SECRET, QBO_ENV,
   GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET, TENANT_ID,
@@ -20,8 +22,6 @@ VERSION = "1.0.0"
 REQUIRED_ENV_VARS = [
     "STATUS_TOKEN",
     "MCP_BASE_URL",
-    "NEXUS_APP_URL",
-    "NEXUS_BRIDGE_SECRET",
     "JWT_SIGNING_KEY",
     "CONNECTEAM_KEY",
     "HUBSPOT_MAIN",
@@ -45,9 +45,7 @@ class Settings:
     # Inbound auth — OAuth 2.1 authorization server
     STATUS_TOKEN: str            # Read-only token for GET /status (separate from OAuth)
     MCP_BASE_URL: str            # Public base URL, e.g. https://multi-mcp.xxx.eastus.azurecontainerapps.io
-    NEXUS_APP_URL: str           # The Nexus web app (Base44), where the owner signs in, e.g. https://nexus-beacon.base44.app
-    NEXUS_BRIDGE_SECRET: str     # Shared with the Base44 app: signs sign-in approvals and guards nexusApiConnections
-    JWT_SIGNING_KEY: str         # HS256 signing key for JWT access tokens
+    JWT_SIGNING_KEY: str         # HS256 signing key for JWT access tokens (also signs admin sessions)
     # Connecteam — https://developer.connecteam.com/docs/authentication-1
     CONNECTEAM_KEY: str
     # HubSpot — https://developers.hubspot.com/docs/api/private-apps
@@ -71,6 +69,33 @@ class Settings:
     AZURE_CLIENT_ID: str
     TOKEN_STORE_ACCOUNT: str
     TOKEN_STORE_TABLE: str
+    # Admin pages served by this server (src/admin_auth.py, src/admin_routes.py).
+    # Owners sign in with Microsoft (the Graph app registration above) and must be
+    # listed here. Set → sign-in, approvals and the API list live on this server.
+    ADMIN_EMAILS: tuple[str, ...] = ()
+    API_CONNECTIONS_TABLE: str = "apiconnections"
+    # Legacy: the Nexus web app on Base44, e.g. https://nexus-beacon.base44.app.
+    # Used for sign-in only while ADMIN_EMAILS is unset, and as a read-only
+    # fallback for APIs not yet in API_CONNECTIONS_TABLE. Remove both once the
+    # admin pages here are live.
+    NEXUS_APP_URL: str = ""
+    NEXUS_BRIDGE_SECRET: str = ""
+
+    @property
+    def admin_enabled(self) -> bool:
+        """Sign-in and approvals happen on this server, not on Base44."""
+        return bool(self.ADMIN_EMAILS)
+
+    @property
+    def base44_enabled(self) -> bool:
+        return bool(self.NEXUS_APP_URL and self.NEXUS_BRIDGE_SECRET)
+
+    @property
+    def admin_url(self) -> str:
+        """Where the owner manages accounts: this server's admin pages, else Base44."""
+        if self.admin_enabled:
+            return f"{self.MCP_BASE_URL.rstrip('/')}/admin/#accounts"
+        return f"{self.NEXUS_APP_URL.rstrip('/')}/accounts"
 
     @property
     def qbo_base_url(self) -> str:
@@ -139,11 +164,23 @@ def load_settings() -> Settings:
         raise RuntimeError(
             f"QBO_ENV must be 'sandbox' or 'production', got: {qbo_env!r}"
         )
+    admin_emails = tuple(
+        e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()
+    )
+    nexus_app_url = os.environ.get("NEXUS_APP_URL", "")
+    nexus_bridge_secret = os.environ.get("NEXUS_BRIDGE_SECRET", "")
+    if not admin_emails and not (nexus_app_url and nexus_bridge_secret):
+        raise RuntimeError(
+            "Set ADMIN_EMAILS (owners who may sign in to this server's admin pages), "
+            "or NEXUS_APP_URL and NEXUS_BRIDGE_SECRET for the legacy Base44 web app."
+        )
     return Settings(
         STATUS_TOKEN=os.environ["STATUS_TOKEN"],
         MCP_BASE_URL=os.environ["MCP_BASE_URL"],
-        NEXUS_APP_URL=os.environ["NEXUS_APP_URL"],
-        NEXUS_BRIDGE_SECRET=os.environ["NEXUS_BRIDGE_SECRET"],
+        NEXUS_APP_URL=nexus_app_url,
+        NEXUS_BRIDGE_SECRET=nexus_bridge_secret,
+        ADMIN_EMAILS=admin_emails,
+        API_CONNECTIONS_TABLE=os.environ.get("API_CONNECTIONS_TABLE", "apiconnections"),
         JWT_SIGNING_KEY=os.environ["JWT_SIGNING_KEY"],
         CONNECTEAM_KEY=os.environ["CONNECTEAM_KEY"],
         HUBSPOT_MAIN=os.environ["HUBSPOT_MAIN"],

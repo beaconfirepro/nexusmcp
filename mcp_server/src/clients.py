@@ -5,6 +5,7 @@ Tool functions access clients via get_client() — avoids global state at import
 import logging
 
 from src.config import Settings
+from src.connection_store import ConnectionStore
 from src.oauth import OAuthConfig, OAuthHelper
 from src.registry import AccountRegistry
 from src.token_store import TokenStore
@@ -16,6 +17,7 @@ _oauth_helper: OAuthHelper | None = None
 _token_store: TokenStore | None = None
 _registry: AccountRegistry | None = None
 _oauth_configs: dict[str, OAuthConfig] = {}
+_connection_store: ConnectionStore | None = None
 
 
 def get_client(provider: str):
@@ -27,6 +29,11 @@ def get_client(provider: str):
             f"Available: {list(_clients.keys())}"
         )
     return client
+
+
+def get_connection_store() -> ConnectionStore | None:
+    """The custom API table, or None while the admin pages are not set up."""
+    return _connection_store
 
 
 def get_token_store() -> TokenStore:
@@ -124,7 +131,7 @@ def list_accounts(provider: str) -> list[dict]:
 
 def init_clients(settings: Settings):
     """Initialize all provider clients. Called once at startup."""
-    global _token_store, _oauth_helper, _registry
+    global _token_store, _oauth_helper, _registry, _connection_store
 
     _token_store = TokenStore(settings)
     _oauth_helper = OAuthHelper(_token_store)
@@ -158,10 +165,13 @@ def init_clients(settings: Settings):
         base_url=settings.helm_base_url,
     )
 
-    # Custom APIs — added with "Add an API" in the Nexus web app, read per call
+    # Custom APIs — added with "Add an API" on the admin pages, read per call.
+    # The Azure table is used once the admin pages are set up (ADMIN_EMAILS).
+    _connection_store = ConnectionStore(settings) if settings.admin_enabled else None
     _clients["custom"] = CustomApiClient(
         app_url=settings.NEXUS_APP_URL,
         bridge_secret=settings.NEXUS_BRIDGE_SECRET,
+        store=_connection_store,
     )
 
     # QuickBooks Online — OAuth 2.0

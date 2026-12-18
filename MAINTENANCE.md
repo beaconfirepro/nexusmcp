@@ -17,7 +17,7 @@ stay careful about.
 | Key Vault | `mcp-kv-beacon01` | All static secrets (tokens, client secrets, inbound + status tokens) |
 | Token store | Storage account `mcpstorebeacon01`, table `oauthtokens` | The rotating OAuth refresh tokens (QBO / Microsoft / Google) |
 | Managed identity | `mcp-identity` | The app's identity for reading the token table + resolving Key Vault secrets |
-| Entra app | client id `539c8f00-2a08-4e23-9022-108124681a93`, tenant `f5d93f40-76aa-4dc8-b3db-469f219b8e75` | Delegated Microsoft Graph login (SharePoint + Outlook) |
+| Entra app | client id `539c8f00-2a08-4e23-9022-108124681a93`, tenant `f5d93f40-76aa-4dc8-b3db-469f219b8e75` | Delegated Microsoft Graph login (SharePoint + Outlook), and owner sign-in to `/admin` |
 | Repo | `github.com/beaconfirepro/nexusmcp` (Python server under `mcp_server/`) | Source code |
 
 The two things that make it work: **static secrets** are injected from Key Vault as environment
@@ -60,7 +60,39 @@ az containerapp update -n multi-mcp -g mcp-rg \
 ```
 Check it with the `helm_ping` tool or `GET /status`.
 
-### Sign-in and "Add an API" (once, before the first deploy that carries them)
+### Move the admin pages off Base44 (once)
+The Status, Accounts and APIs pages and the Approve page now live on this server at
+`<public URL>/admin`, behind Microsoft sign-in. Until the steps below are done the server keeps
+using the Base44 web app exactly as before, so nothing breaks in between.
+
+1. **Entra redirect address.** In the Entra app above (client id `539c8f00-…`), Authentication >
+   Web > Redirect URIs, add:
+   `https://multi-mcp.gentleplant-1d0fa284.eastus.azurecontainerapps.io/admin/auth/callback`
+   (Keep the existing `/connect/microsoft/callback` entry.)
+2. **API table.** The server creates `apiconnections` in `mcpstorebeacon01` on first use, the same
+   way it made `oauthtokens`. That works when `mcp-identity`'s Storage Table Data Contributor role is
+   on the whole storage account. If the role is scoped to the `oauthtokens` table only, create the
+   table and give the identity the same role on it:
+   ```bash
+   az storage table create --name apiconnections --account-name mcpstorebeacon01 --auth-mode login
+   ```
+3. **Owner list.** Not a secret, so a plain setting (no Key Vault entry):
+   ```bash
+   az containerapp update -n multi-mcp -g mcp-rg --set-env-vars ADMIN_EMAILS=<your work email>
+   ```
+   Several owners: comma-separated. They must be accounts in the Beacon tenant.
+4. **Check.** Open `<public URL>/admin`, sign in with Microsoft, then on the APIs tab press
+   **Copy from Base44** (moves the API list, keys included). In Claude, reconnect Nexus once if it
+   asks (the new revision clears AI client sign-ins, as every deploy does).
+5. **Turn Base44 off** after a week of running this way:
+   ```bash
+   az containerapp update -n multi-mcp -g mcp-rg --remove-env-vars NEXUS_APP_URL NEXUS_BRIDGE_SECRET
+   az containerapp secret remove -n multi-mcp -g mcp-rg --secret-names nexus-bridge-secret
+   az keyvault secret delete --vault-name mcp-kv-beacon01 -n nexus-bridge-secret
+   ```
+   Then unpublish the NexusMCP app on Base44 and turn off its GitHub sync.
+
+### Sign-in and "Add an API" through Base44 (legacy, replaced by the section above)
 The owner password is gone: the server now sends the owner to the Nexus web app to sign in (invite-only,
 admin role) and approve, and reads APIs added there. It refuses to start without `NEXUS_APP_URL` and
 `NEXUS_BRIDGE_SECRET`. Use one new random value for the secret, in both places:
