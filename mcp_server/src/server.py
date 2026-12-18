@@ -5,6 +5,7 @@ Creates the FastMCP ASGI app, wraps it with Starlette to add:
   - GET /health: lightweight, UNAUTHENTICATED health check (no outbound calls)
   - GET /status: live provider status, protected by STATUS_TOKEN (separate read-only token)
   - OAuth 2.1 Authorization Server: /authorize, /token, /register, /.well-known/*
+  - /admin/*: the owner's admin pages, behind Microsoft sign-in (src/admin_*.py)
   - OAuthBearerAuthMiddleware: validates JWT access tokens on /mcp
 
 The MCP endpoint is at /mcp, protected by OAuth 2.1 JWT access tokens.
@@ -38,6 +39,7 @@ from src.oauth_routes import (
 from src.connect_routes import connect_microsoft, connect_microsoft_callback
 from src.account_routes import add_helm_key, connect_qbo, connect_qbo_callback, remove_account
 from src.bridge_routes import authorize_bridge
+from src import admin_auth, admin_routes
 from src.status import get_all_provider_status
 
 logger = logging.getLogger("mcp_server")
@@ -115,6 +117,20 @@ app = Starlette(
         Route("/connect/qbo/callback", connect_qbo_callback, methods=["GET"]),
         Route("/accounts/helm-key", add_helm_key, methods=["GET", "POST"]),
         Route("/accounts/remove", remove_account, methods=["GET"]),
+        # Admin pages (replace the Base44 web app; on when ADMIN_EMAILS is set)
+        Route("/admin", admin_routes.admin_page, methods=["GET"]),
+        Route("/admin/", admin_routes.admin_page, methods=["GET"]),
+        Route("/admin/login", admin_auth.login, methods=["GET"]),
+        Route("/admin/auth/callback", admin_auth.callback, methods=["GET"]),
+        Route("/admin/logout", admin_auth.logout, methods=["GET", "POST"]),
+        Route("/admin/signed-out", admin_auth.signed_out, methods=["GET"]),
+        Route("/admin/approve", admin_routes.approve, methods=["GET", "POST"]),
+        Route("/admin/api/me", admin_routes.api_me, methods=["GET"]),
+        Route("/admin/api/overview", admin_routes.api_overview, methods=["GET"]),
+        Route("/admin/api/connections", admin_routes.api_connections, methods=["GET", "POST"]),
+        Route("/admin/api/connections/import", admin_routes.api_connection_import, methods=["POST"]),
+        Route("/admin/api/connections/{slug}", admin_routes.api_connection_delete, methods=["DELETE"]),
+        Route("/admin/api/connections/{slug}/test", admin_routes.api_connection_test, methods=["POST"]),
         Mount("/", app=mcp_app),
     ],
     lifespan=mcp_app.router.lifespan_context,
@@ -131,4 +147,7 @@ app = Starlette(
 
 app.state.settings = settings
 
-logger.info("MCP server ready. MCP: /mcp (OAuth) | Health: /health | Status: /status | OAuth: /authorize /token /register")
+logger.info(
+    "MCP server ready. MCP: /mcp (OAuth) | Health: /health | Status: /status | OAuth: /authorize /token /register"
+    " | Admin: %s", "/admin (Microsoft sign-in)" if settings.admin_enabled else "off (Base44 web app)",
+)

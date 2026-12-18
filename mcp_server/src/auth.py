@@ -6,6 +6,8 @@ Inbound auth middleware — OAuth 2.1 JWT validation for /mcp.
   - OAuth endpoints (/authorize, /token, /register, /.well-known/*): OPEN
   - /authorize/bridge, /connect/microsoft[/callback]: OPEN (gated by the owner's
     sign-in on the Nexus web app, verified in the handler; see src/bridge.py)
+  - /admin/*: OPEN here; each handler checks the owner's Microsoft sign-in
+    session itself (src/admin_auth.py)
   - /mcp: requires a valid OAuth 2.1 JWT access token
   - Everything else: pass through (MCP app returns 404 for unknown paths)
 

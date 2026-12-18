@@ -26,14 +26,14 @@ def _refused(message: str, status_code: int) -> HTMLResponse:
 
 async def authorize_bridge(request: Request):
     s = request.app.state.settings
+    if not s.base44_enabled:
+        return _refused("Sign-in through the old Nexus web app is turned off. Please start again.", 410)
     q = request.query_params
 
     try:
         if q.get("error") == "access_denied":
             claims = verify_request(q.get("request", ""), s.JWT_SIGNING_KEY)
-            if claims["kind"] == "authorize":
-                return deny_authorize(claims["params"])
-            return _refused("Cancelled. Nothing was connected.", 200)
+            return complete_denied(claims)
 
         approval = verify_assertion(q.get("assertion", ""), s.NEXUS_BRIDGE_SECRET)
         claims = verify_request(approval["req"], s.JWT_SIGNING_KEY)
@@ -42,8 +42,21 @@ async def authorize_bridge(request: Request):
         return _refused("This sign-in link is invalid or has expired. Please start again.", 400)
 
     logger.info("Bridge sign-in approved by %s for %s", approval["sub"], claims["kind"])
+    return complete_approved(request, claims, owner=approval["sub"])
+
+
+def complete_denied(claims: dict):
+    """The owner pressed Deny on an approve page."""
     if claims["kind"] == "authorize":
-        return finish_authorize(claims["params"], owner=approval["sub"])
+        return deny_authorize(claims["params"])
+    return _refused("Cancelled. Nothing was connected.", 200)
+
+
+def complete_approved(request: Request, claims: dict, owner: str):
+    """Carry on with what the signed request asked for, now that `owner` approved it.
+    Shared by the Base44 bridge above and this server's own /admin/approve."""
+    if claims["kind"] == "authorize":
+        return finish_authorize(claims["params"], owner=owner)
     if claims["kind"] == "connect_microsoft":
         return start_microsoft_sign_in(request, claims["alias"])
     if claims["kind"] == "connect_qbo":

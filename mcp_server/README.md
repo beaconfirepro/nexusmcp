@@ -86,8 +86,10 @@ The app reads ALL static secrets from environment variables (see `.env.example`)
 | `CONNECTEAM_KEY` | Connecteam API key (sent as `X-API-KEY` header) |
 | `HUBSPOT_MAIN` | HubSpot private-app access token |
 | `HELM_API_KEY` | Helm Public API key (`helm_...`), made in Helm Tenant Admin > API keys. Its scopes decide what the `helm_*` tools may read and write. More keys for the same tenant are added in Nexus Accounts > Helm (`/accounts/helm-key`); each `helm_*` call tries this key first, then the added keys, and uses the first whose scopes allow it |
-| `NEXUS_APP_URL` | The Nexus web app (Base44), e.g. `https://nexus-beacon.base44.app`. The owner signs in there to approve an AI client or a Microsoft connection, and the server reads added APIs from it |
-| `NEXUS_BRIDGE_SECRET` | Shared with the Base44 app (same value in its secrets). Signs sign-in approvals and guards its `nexusApiConnections` function |
+| `ADMIN_EMAILS` | Comma-separated owners who may sign in to this server's admin pages (`/admin`) with Microsoft, e.g. `owner@beaconfire.co`. When set, approvals and the API list live on this server instead of the Base44 web app. See "Admin pages" below |
+| `API_CONNECTIONS_TABLE` | Table for the APIs added on the admin APIs page (default: `apiconnections`), in `TOKEN_STORE_ACCOUNT` |
+| `NEXUS_APP_URL` | Legacy, optional once `ADMIN_EMAILS` is set. The Nexus web app on Base44, e.g. `https://nexus-beacon.base44.app`. Used for sign-in while `ADMIN_EMAILS` is unset, and as a read-only fallback for APIs not yet in `API_CONNECTIONS_TABLE` |
+| `NEXUS_BRIDGE_SECRET` | Legacy, goes with `NEXUS_APP_URL`. Shared with the Base44 app (same value in its secrets). Signs sign-in approvals and guards its `nexusApiConnections` function |
 | `HELM_BASE_URL` | The Helm deploy to call, e.g. `https://helm.beaconfire.co` (production) or `https://dev.takesthehelm.com` |
 | `QBO_CLIENT_ID` | QuickBooks OAuth client ID |
 | `QBO_CLIENT_SECRET` | QuickBooks OAuth client secret |
@@ -209,13 +211,32 @@ To seed a non-default alias: `python scripts/seed_oauth.py qbo --alias secondary
 
 ---
 
+## Admin pages (`/admin`)
+
+The owner's Status, Accounts and APIs pages, and the Approve page for new AI
+clients and account changes, are served by this server at `<MCP_BASE_URL>/admin`.
+They replace the Nexus web app on Base44 and are on when `ADMIN_EMAILS` is set.
+
+- **Sign-in:** Microsoft (OpenID Connect) through the same Entra app as Graph. Add
+  the **Web** redirect URI `<MCP_BASE_URL>/admin/auth/callback` to it once. Only
+  accounts in `TENANT_ID` listed in `ADMIN_EMAILS` get in; MFA follows the tenant's
+  Microsoft 365 policy. Sessions last 8 hours.
+- **APIs:** stored in `API_CONNECTIONS_TABLE`. While `NEXUS_APP_URL` is still set,
+  APIs that exist only on Base44 keep working and show "Still on Base44"; the
+  **Copy from Base44** button moves them over, keys included.
+- **Code:** `src/admin_auth.py` (sign-in), `src/admin_routes.py` (pages and JSON API),
+  `src/connection_store.py` (API table), `admin_ui/index.html` (the page).
+- **Tests:** `python -m pytest tests` from `mcp_server/`.
+
+---
+
 ## Connecting extra Microsoft accounts from the browser
 
 No local scripts needed. Once, add this **Web** redirect URI to the Entra app
 registration: `<MCP_BASE_URL>/connect/microsoft/callback`.
 
-Then for each account, click **Add an account** on the Accounts page of the Nexus web app
-(or open `<MCP_BASE_URL>/connect/microsoft`), enter an alias (e.g. `work2`), approve it on the Nexus web app (signed in as an admin), and sign in
+Then for each account, click **Add an account** on the Accounts page (`<MCP_BASE_URL>/admin/#accounts`)
+(or open `<MCP_BASE_URL>/connect/microsoft`), enter an alias (e.g. `work2`), approve it on the Approve page (signed in as an owner), and sign in
 with that Microsoft account (the picker is always shown). The refresh token is stored as
 `microsoft:<alias>`; pass `account="microsoft:work2"` to `outlook_*` /
 `sharepoint_*` / `graph_request`. Re-running with an existing alias re-authorizes it.
