@@ -38,7 +38,7 @@ DEFAULT_ACCESS_MODE = ACCESS_READ_WRITE
 # original account reads as something meaningful instead of "main".
 _LEGACY_NAMES = {
     ("qbo", "main"): "QuickBooks: DEV",
-    ("helm", "main"): "Helm: PROD",
+    ("helm", "main"): "Helm: server key",
 }
 
 
